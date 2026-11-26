@@ -1,0 +1,300 @@
+﻿ROTEIRO PARA O NOTEBOOKLM — EOLOSENSE — SLIDES 6 A 14
+
+INSTRUÇÕES PARA PRODUZIR O ÁUDIO
+
+Crie um resumo em áudio, em português brasileiro, para ajudar Miguel a entender e explicar os slides 6 a 14 do projeto EoloSense numa apresentação de Engenharia da Computação da UNISATC.
+
+Use linguagem simples e tom de conversa entre uma pessoa que ensina e outra que faz perguntas de iniciante. O objetivo é ensinar o raciocínio por trás dos números, e não decorar uma tabela. Explique os termos antes de usá-los. Leia os percentuais e as siglas de forma compreensível. Se possível, produza aproximadamente 12 a 15 minutos de áudio de estudo; esse tempo não corresponde à duração da apresentação à banca.
+
+Siga a sequência dos slides abaixo. Em cada slide:
+1. Explique a pergunta que ele responde.
+2. Explique como ler o gráfico ou tabela e destaque os números essenciais.
+3. Use um exemplo simples quando isso facilitar a compreensão.
+4. Diga uma frase que Miguel poderia usar na apresentação.
+5. Aponte uma interpretação errada que ele deve evitar.
+
+Ao final, faça uma recapitulação curta e algumas perguntas de revisão, dando uma pequena pausa antes da resposta.
+
+Use apenas as informações deste roteiro. Não invente resultados, unidades, antecedentes de falha ou experimentos. Não apresente o projeto como um detector confiável já validado para uso real. Os resultados ainda não atingiram a meta experimental de sensibilidade de 70% e especificidade de 80%.
+
+IMPORTANTE SOBRE A NUMERAÇÃO
+
+A referência é o arquivo “EoloSense — v2 K64 detalhado.pptx”, com 19 slides. Usamos a posição real no PowerPoint, não apenas o número escrito no rodapé:
+- Slide 6: resultados publicados no CARE to Compare; rodapé 6.
+- Slide 7: nosso método; rodapé 7.
+- Slide 8: qualidade da regressão, R² e MAE; rodapé 8.
+- Slide 9: detecção dos quatro regressores; rodapé 9.
+- Slide 10: matrizes de confusão da Ridge e do K64; rodapé 9A.
+- Slide 11: melhor resultado histórico do K-means; rodapé 9B.
+- Slide 12: nuvem de pontos do K64; rodapé 9C.
+- Slide 13: métricas completas do K64; rodapé 9D.
+- Slide 14: três tentativas de melhoria dos regressores; rodapé 10.
+
+CONTEXTO COMUM
+
+O EoloSense investiga detecção precoce de falhas em turbinas eólicas usando dados SCADA: registros operacionais, como vento, potência, rotação e temperaturas, disponibilizados a cada dez minutos. O dataset é o CARE to Compare.
+
+Os 95 eventos locais foram separados em 65 de desenvolvimento e 30 reservados. Os reservados têm 15 eventos com anomalia e 15 normais. Um evento é um arquivo com várias leituras de uma turbina, não uma única linha do CSV. As métricas de detecção apresentadas são por evento.
+
+Existe uma seção normal de treino dentro de cada evento. O modelo de comportamento normal pode usar essa seção, inclusive no evento reservado. A separação por turbina protege a escolha global de configurações e regras. Portanto, não diga que o modelo nunca usa nenhum dado normal das turbinas reservadas.
+
+Os reservados já foram consultados em estudos anteriores: esta é uma avaliação interna reutilizada, não uma validação externa totalmente intocada. Os arquivos originais do dataset não foram alterados.
+
+É importante separar três coisas:
+- Regressão: prever o valor esperado de sensores, como temperatura.
+- Agrupamento: aprender grupos de operação normal e seus centros.
+- Detecção: transformar desvios em alertas e verificar se esses alertas coincidem com as anomalias anotadas.
+
+SLIDE 6 — O QUE OUTROS TRABALHOS CONSEGUIRAM NO MESMO DATASET?
+
+Este slide contextualiza o projeto usando os trabalhos citados na apresentação.
+
+A tabela do material de referência apresenta:
+- Autoencoder de Gück e colaboradores, 2024: CARE de 0,66, usando todos os sensores.
+- Isolation Forest do mesmo trabalho: CARE inferior a 0,50.
+- Referência aleatória do benchmark: CARE de 0,50.
+- UC-RCF de Haneef e colaboradores, 2026: CARE de 0,59; 25 de 45 anomalias detectadas e 18 de 50 normais com alarme.
+- Replicação wind-thermal-nbm com Gradient Boosting e temperaturas: CARE de 0,49; 5 de 45 anomalias detectadas e 2 de 50 normais com alarme.
+
+Explique que CARE é um escore composto do benchmark, relacionado a aspectos como detecção, comportamento nos normais, confiabilidade e antecedência. Ele não é a mesma coisa que a acurácia balanceada usada nas tabelas principais do projeto.
+
+Assim, CARE de 0,66 não significa automaticamente detectar 66% das falhas. Também não se deve comparar diretamente CARE de 0,66 com nossa acurácia balanceada de 56,7% e concluir que a diferença é de 9,3 pontos percentuais: são medidas diferentes.
+
+As versões citadas usam contagens de 44 anomalias e 51 normais ou de 45 anomalias e 50 normais. Os protocolos também diferem. A comparação é contextual, não um ranking controlado.
+
+O slide menciona 28 de 45 falhas sem manifestação térmica na replicação citada. Trate essa observação como específica daquele estudo; ela não prova que todos os métodos com SCADA sejam incapazes de detectar essas falhas.
+
+Frase sugerida: “A literatura mostra que o problema é difícil e depende dos sensores e do protocolo. Usamos esses trabalhos como contexto, mas seus escores não são diretamente iguais às nossas métricas.”
+
+Não afirmar que 0,66 é o melhor resultado de toda a literatura existente, nem que o projeto provou um limite universal dos dados SCADA.
+
+SLIDE 7 — COMO NOSSO MÉTODO FUNCIONA?
+
+A ideia é aprender o comportamento normal, medir o desvio e decidir quando avisar.
+
+Nos regressores, as entradas representam condições de operação: vento, potência, rotação, temperatura ambiente e médias móveis causais. Causal significa usar apenas o presente e o passado, sem consultar valores futuros.
+
+Árvore de decisão, ensembles, SVR e Ridge preveem os valores esperados de até dez sensores de temperatura. A diferença entre valor observado e previsto é o resíduo. Os resíduos são padronizados para comparar desvios de sensores com escalas diferentes. Na execução principal, eles passam por média móvel de uma hora e pelo maior desvio absoluto entre os alvos.
+
+Exemplo didático: se o modelo espera 60 graus e o sensor registra 62, há um desvio de dois graus. Isso, sozinho, não comprova uma falha: a magnitude, a escala normal desse sensor e a persistência do desvio importam.
+
+O K-means segue outro caminho: aprende centros de grupos normais e mede a distância da leitura ao centro mais próximo. Ele não prevê uma temperatura-alvo como os regressores.
+
+O limiar é calibrado na parte final da seção normal de treino. A regra de alerta combina um percentil desse limiar, uma janela de tempo e uma fração de excedências. A regra é escolhida no desenvolvimento e congelada antes da avaliação correspondente.
+
+Frase sugerida: “Primeiro aprendemos como a turbina se comporta normalmente. Depois medimos quanto ela se afasta desse padrão e só transformamos esse desvio em aviso quando a regra temporal é satisfeita.”
+
+Evitar dizer que todos os modelos foram treinados diretamente para classificar falha ou normal. O ajuste principal usa comportamento normal; os rótulos de anomalia servem à seleção das regras e à avaliação da detecção.
+
+SLIDE 8 — PREVER BEM TEMPERATURAS SIGNIFICA DETECTAR BEM FALHAS?
+
+Não necessariamente. Este slide avalia a regressão em dados normais de calibração.
+
+Valores medianos de R²:
+- Árvore: 0,911.
+- Ensembles: 0,950.
+- SVR: 0,939.
+- Ridge: 0,920.
+
+R² compara a previsão com uma referência que usa a média do alvo. Valor próximo de um indica bom ajuste nessa avaliação. Não é percentual de falhas detectadas. R² também pode ser negativo em previsões ruins; não precisa ficar sempre entre zero e um.
+
+MAE é erro absoluto médio: calcula o tamanho dos erros sem considerar o sinal. Se a temperatura real é 60 e a previsão é 62, o erro absoluto é dois; se a previsão é 58, também é dois.
+
+MAEs medianos apresentados:
+- Árvore: 2,15.
+- Ensembles: 1,63.
+- SVR: 1,79.
+- Ridge: 2,49.
+
+O código desfaz a padronização dos alvos antes de calcular esses erros. Eles estão na unidade original das temperaturas, indicada como graus Celsius nos metadados dos sensores. O cálculo faz o MAE por alvo, a média entre os alvos de cada evento e depois a mediana entre os eventos reservados. Portanto, “MAE mediano 1,63” é um resumo agregado, não o erro exato de toda leitura.
+
+Os ensembles tiveram o maior R² e o menor MAE nesse conjunto. Mesmo assim, pequenos erros de temperatura não garantem que os resíduos cresçam antes das falhas e permaneçam baixos nos eventos normais.
+
+Frase sugerida: “Os modelos reproduzem bem as temperaturas normais. O desafio é transformar seus desvios em alertas que detectem anomalias sem avisar demais nos normais.”
+
+Não aplicar esses MAEs ao K-means nem interpretar R² de 0,950 como 95% de acerto na detecção.
+
+SLIDE 9 — COMO LER SENSIBILIDADE, ESPECIFICIDADE E FALSOS AVISOS?
+
+O gráfico principal mostra quatro regressores no protocolo atual, com notificações por episódio.
+
+Sensibilidade responde: entre os eventos que tinham anomalia, em quantos o detector acertou?
+Especificidade responde: entre os eventos normais, em quantos o detector permaneceu sem aviso falso?
+Acurácia balanceada é a média dessas duas taxas.
+
+Resultados:
+- Árvore: sensibilidade 26,7%; especificidade 46,7%; acurácia balanceada 36,7%; 2,47 avisos falsos por 30 dias.
+- Ensembles: sensibilidade 20,0%; especificidade 66,7%; acurácia balanceada 43,3%; 0,92 avisos falsos por 30 dias.
+- SVR: sensibilidade 13,3%; especificidade 60,0%; acurácia balanceada 36,7%; 1,20 avisos falsos por 30 dias.
+- Ridge: sensibilidade 40,0%; especificidade 73,3%; acurácia balanceada 56,7%; 0,87 avisos falsos por 30 dias.
+
+Use a Ridge como exemplo: detectou seis das quinze anomalias e manteve onze dos quinze eventos normais sem aviso. A média de 40,0% com 73,3% é 56,7%.
+
+A taxa de avisos falsos por 30 dias é ajustada ao tempo monitorado em períodos normais. Ela pode ser fracionária e não equivale ao número de eventos normais com falso positivo. Um mesmo evento pode ter várias notificações.
+
+O K64 aparece separado, com resultado histórico de 46,7%. Seu protocolo conta presença de alerta na janela anotada; não é a mesma contagem por novos episódios dos regressores.
+
+Frase sugerida: “Queremos detectar muitas anomalias e preservar muitos eventos normais sem aviso. A Ridge teve o melhor equilíbrio entre os regressores, mas nenhum atingiu simultaneamente as metas de 70% e 80%.”
+
+Não dizer que o K64 e os regressores foram comparados sob um protocolo idêntico.
+
+SLIDE 10 — COMO LER AS MATRIZES DE CONFUSÃO?
+
+As linhas indicam o estado real: normal ou anomalia. As colunas indicam a decisão: sem aviso ou com aviso.
+
+Ridge, protocolo atual:
+- Normal sem aviso: 11 verdadeiros negativos.
+- Normal com aviso: 4 falsos positivos.
+- Anomalia sem aviso: 9 falsos negativos.
+- Anomalia com aviso válido: 6 verdadeiros positivos.
+
+K64, protocolo histórico:
+- Normal sem aviso: 7 verdadeiros negativos.
+- Normal com aviso: 8 falsos positivos.
+- Anomalia sem aviso: 8 falsos negativos.
+- Anomalia com aviso válido: 7 verdadeiros positivos.
+
+Falso negativo significa perder uma anomalia. Falso positivo significa gerar aviso num evento normal. Ambos têm custo: um pode deixar a falha passar; o outro pode levar a inspeções desnecessárias.
+
+A matriz do K64 totaliza 14 acertos e 16 erros. A Ridge totaliza 17 acertos e 13 erros, mas a diferença não deve ser atribuída exclusivamente ao algoritmo porque os critérios de contabilização mudaram.
+
+Frase sugerida: “A matriz mostra os dois tipos de erro separadamente: as anomalias que passaram sem aviso e os eventos normais que receberam aviso.”
+
+Contar eventos, não leituras do sensor nem quantidade total de notificações.
+
+SLIDE 11 — O QUE SIGNIFICAM K64, 66,7%, 46,7%, P99 E JANELA DE SEIS HORAS?
+
+K igual a 64 significa 64 grupos ou protótipos de operação normal. Não são 64 classes de falhas.
+
+A busca testou 108 configurações no desenvolvimento, variando K, escore, percentil e janela. O K64 foi escolhido nesse conjunto e congelado. Não foram testadas todas as 108 configurações nos reservados para depois escolher a melhor.
+
+A primeira barra é 66,7%, não 6,7%. É a acurácia balanceada nos 65 eventos de desenvolvimento:
+- 16 de 30 anomalias detectadas: sensibilidade de 53,3%.
+- 28 de 35 normais sem falso alerta: especificidade de 80,0%.
+- Média dessas taxas: 66,7%.
+
+A segunda barra é 46,7%, nos 30 reservados:
+- 7 de 15 anomalias detectadas.
+- 7 de 15 normais sem falso alerta.
+- Ambas as taxas são 46,7%; sua média também é 46,7%.
+- Foram 14 acertos em 30 eventos.
+
+A queda mostra que o resultado de desenvolvimento não se repetiu na avaliação. Não apresentar os 66,7% como desempenho de teste.
+
+A configuração usa distância euclidiana ao centro mais próximo. P99 é o percentil 99 das distâncias na calibração normal de cada evento. É o limiar acima do qual uma leitura conta como excedência. O número do limiar pode mudar de um evento para outro.
+
+A janela de seis horas é móvel: em cada leitura, o código olha para trás até seis horas e verifica a fração de leituras válidas acima do P99. O alerta fica ativo se essa fração for pelo menos 25%, com no mínimo 18 leituras válidas.
+
+Como há uma leitura a cada dez minutos, uma janela completa tem 36 leituras. Vinte e cinco por cento de 36 são nove. Com cobertura completa, bastam nove leituras acima do limiar para satisfazer essa parte da regra. Elas não precisam ser consecutivas. Com apenas 18 leituras válidas, seriam necessárias cinco excedências. No começo da previsão, o código pode disparar antes de decorrerem seis horas se já tiver as 18 leituras válidas exigidas.
+
+A função da janela é exigir alguma persistência em vez de reagir a um pico isolado. Isso não significa prever a falha seis horas antes, nem exigir seis horas consecutivas acima do limiar.
+
+Frase sugerida: “Escolhemos 64 grupos e usamos um limiar calibrado com dados normais. O alerta depende da frequência de desvios nas últimas seis horas. O resultado caiu de 66,7% no desenvolvimento para 46,7% nos reservados.”
+
+SLIDE 12 — COMO EXPLICAR A NUVEM DE PONTOS?
+
+A nuvem ilustra o K64 do evento zero da fazenda A. Cada ponto representa uma leitura normal descrita por várias características. As cores representam grupos de operação normal; os símbolos de cruz representam os centroides.
+
+O ajuste usou 12 mil registros normais e 42 características. O gráfico mostra uma amostra de 1.800 pontos e os 64 centroides. O modelo histórico desse evento foi reconstituído com o código e a configuração originais; o limiar e a decisão foram conferidos e reproduziram o registro histórico. Não houve nova avaliação global dos 30 eventos para produzir o gráfico.
+
+PCA é uma projeção usada apenas para desenhar os dados em duas dimensões. O modelo continua usando 42 dimensões. A primeira componente mostra 63,7% da variância e a segunda 11,6%, totalizando 75,3%. Esse percentual é variância representada, não taxa de acerto.
+
+Medidas internas desse evento:
+- Silhouette: 0,131, calculada numa amostra fixa de dois mil pontos. Varia de menos um a um; valores maiores indicam grupos mais separados segundo essa medida. O valor baixo indica separação pouco marcada nessa amostra. Não significa 13,1% de acerto em falhas.
+- Distância média ao centro atribuído: 2,062.
+- P99 da calibração: 4,631.
+
+Essas distâncias são calculadas no espaço padronizado das características. Não são graus Celsius, percentuais ou MAE de temperatura. O limiar 4,631 pertence a esse evento; não é um limiar universal para todas as fazendas.
+
+O K-means não prevê uma temperatura-alvo, por isso os indicadores de regressão MAE, RMSE e R² não se aplicam aqui da mesma forma que nos regressores. Usamos medidas de agrupamento e métricas da regra de detecção derivada das distâncias.
+
+A figura não separa diretamente pontos “com falha” e “sem falha”: são registros normais de ajuste. Ela ilustra a referência aprendida. O desempenho global está nos resultados dos 30 eventos. O evento A/0 teve sua anomalia não detectada pelo K64; não foi escolhido para exibir um caso favorável.
+
+Frase sugerida: “A nuvem mostra os regimes normais aprendidos pelo K-means. A projeção serve para enxergar os dados; a decisão real usa as 42 características e a distância aos centros.”
+
+SLIDE 13 — POR QUE TANTAS MÉTRICAS DO K64 SÃO IGUAIS?
+
+Nos 30 reservados temos sete verdadeiros positivos, oito falsos negativos, sete verdadeiros negativos e oito falsos positivos.
+
+Explique cada métrica com suas próprias contas:
+- Acurácia: total de acertos dividido pelo total de eventos. Quatorze dividido por trinta: 46,7%.
+- Sensibilidade: sete anomalias detectadas entre quinze anomalias: 46,7%.
+- Especificidade: sete normais sem falso alerta entre quinze normais: 46,7%.
+- Acurácia balanceada: média de sensibilidade e especificidade: 46,7%.
+- Precisão: entre os quinze eventos com alerta, sete eram anomalias: 46,7%.
+- F1-score: média harmônica entre precisão e sensibilidade: 46,7%.
+- MCC: menos 0,067. Mede associação entre decisão e classe real, varia de menos um a um e está próximo de zero nesta avaliação.
+
+Precisão e sensibilidade fazem perguntas diferentes. Sensibilidade começa pelos eventos que realmente têm anomalia. Precisão começa pelos eventos em que o detector emitiu alerta.
+
+As seis taxas coincidem por causa das contagens simétricas: há quinze eventos de cada classe e sete acertos em cada uma. Não são a mesma métrica por definição.
+
+Frase sugerida: “As métricas ficaram numericamente iguais porque acertamos sete eventos e erramos oito em cada classe. Isso não torna precisão e sensibilidade conceitos iguais.”
+
+Não atribuir MAE de temperatura ao K64. Não interpretar o MCC negativo como uma acurácia negativa ou como impossibilidade de melhorar qualquer modelo futuro.
+
+SLIDE 14 — O QUE TESTAMOS PARA MELHORAR?
+
+Este slide mostra apenas os quatro regressores. O K64 é apresentado separadamente. O eixo mede variações em pontos percentuais de acurácia balanceada, não percentuais de melhora relativa.
+
+Primeira tentativa: mudar a escolha da regra de alerta, priorizando acurácia balanceada em vez de só sensibilidade, numa grade ampliada de 24 para 75 regras. Nos mesmos 30 reservados, sem retreinar os modelos:
+- Árvore: variação de zero ponto percentual.
+- Ensembles: zero.
+- SVR: mais 6,7 pontos percentuais.
+- Ridge: mais 3,3 pontos percentuais, de 53,3% para 56,7%.
+Houve mais especificidade, mas menos sensibilidade. É uma troca entre tipos de erro.
+
+Segunda tentativa: usar grupos de sensores de temperatura, vibração, pressão e grandezas elétricas na fazenda C, com retreino. A comparação usa os mesmos 16 reservados dessa fazenda:
+- Árvore: menos 7,1 pontos percentuais.
+- Ensembles: menos 11,1.
+- SVR: mais 1,6.
+- Ridge: menos 28,6.
+Três dos quatro regressores pioraram. A grade e o orçamento de busca também mudaram: não é um experimento que isola perfeitamente o efeito de adicionar sensores. Não concluir que vibração ou pressão sejam inúteis.
+
+Terceira tentativa: mudar o escore dos resíduos. Foram oito combinações entre resíduos absolutos ou positivos, maior desvio ou média dos dois maiores, e suavização por média de uma hora ou mediana adicional de 24 horas. A variante foi escolhida no desenvolvimento e comparada à referência usando a mesma nova grade de 45 regras:
+- Árvore: menos 6,7 pontos percentuais.
+- Ensembles: menos 3,3.
+- SVR: menos 16,7.
+- Ridge: menos 6,7.
+As quatro variantes escolhidas pioraram nos reservados. Não foram todas a mesma combinação de alterações.
+
+As amostras e grades mudam entre os estudos. Não somar as variações nem tratar todos os painéis como um único experimento controlado. A referência do estudo de escore não precisa coincidir com a regra do estudo de 75 configurações.
+
+Frase sugerida: “Testamos regras de alerta, mais sensores e variantes do escore. Melhorar um aspecto no desenvolvimento não garantiu melhor detecção nos reservados, e não houve ganho consistente entre os estudos.”
+
+RECAPITULAÇÃO PARA O FINAL DO ÁUDIO
+
+Reforce esta sequência:
+1. A literatura contextualiza a dificuldade, mas CARE e acurácia balanceada não são a mesma métrica.
+2. Aprender o comportamento normal não garante detectar falhas.
+3. R² e MAE avaliam previsões de sensores; sensibilidade e especificidade avaliam a detecção.
+4. A matriz de confusão revela os dois tipos de erro.
+5. No K64, a janela exige persistência; ela não informa a antecedência da falha.
+6. A nuvem mostra grupos normais, não classes de falhas.
+7. Os 46,7% são o resultado histórico nos reservados, enquanto 66,7% vieram do desenvolvimento.
+8. As melhorias testadas não produziram ganho consistente; os resultados ainda exigem nova validação.
+
+PERGUNTAS DE REVISÃO COM RESPOSTAS ESPERADAS
+
+Pergunte e faça uma pequena pausa antes de responder:
+- R² de 0,95 significa detectar 95% das falhas? Não; mede a regressão dos sensores normais.
+- Qual a diferença entre sensibilidade e precisão? A primeira considera todas as anomalias reais; a segunda considera os eventos com alerta.
+- K igual a 64 significa 64 tipos de falha? Não; significa 64 grupos de operação normal.
+- A janela de seis horas prevê a falha seis horas antes? Não; olha os desvios recentes para verificar persistência.
+- Com 36 leituras válidas, quantas devem ultrapassar o P99? Pelo menos nove.
+- Por que 66,7% não é o resultado principal de teste? Porque foi obtido nos eventos usados para selecionar a configuração.
+- O valor 2,062 da nuvem é dois graus de erro de temperatura? Não; é uma distância média no espaço padronizado.
+- A silhouette 0,131 significa 13,1% de acerto? Não; é uma medida de separação dos grupos.
+- Por que seis taxas do K64 são 46,7%? Pelas contagens simétricas, não porque as métricas sejam equivalentes.
+- O projeto demonstrou impossibilidade de prever falhas com SCADA? Não; demonstrou as limitações das configurações e avaliações realizadas.
+
+FONTES DO PROJETO PARA RASTREABILIDADE
+
+Material-base: entrega/EoloSense — v2 K64 detalhado.pptx, posições reais 6 a 14.
+Resultados dos regressores: Comum/outputs/acuracia_balanceada/comparacao.csv.
+Busca K64: K-means/outputs/tuning_search/frozen_winner.json, evaluation_metrics.csv e evaluation_events.csv.
+Regra temporal: K-means/src/tuning_search.py, função evaluate_event.
+Agrupamento da nuvem: reconstituição do evento A/0 pelo mesmo código, com limiar e decisão reproduzidos contra o CSV histórico.
+Estudos de melhoria: Comum/outputs/principal/comparacao.csv, Comum/outputs/fazenda_C_componentes/antes_depois_C.csv e Comum/outputs/escore_variantes/comparacao.csv.
+Regressão: Comum/src/nbm.py, função regression_metrics.
+Os resultados da literatura foram transcritos do slide 6 fornecido pela equipe; não constituem uma nova revisão bibliográfica exaustiva.
